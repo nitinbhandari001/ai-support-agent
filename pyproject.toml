@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ai-support-agent"
+version = "0.1.0"
+description = "RAG support agent with MCP server and Pinecone knowledge base"
+requires-python = ">=3.10"
+dependencies = [
+    "mcp>=1.26",
+    "anthropic",
+    "pinecone-client",
+    "langchain",
+    "langchain-anthropic",
+    "fastapi",
+    "uvicorn[standard]",
+    "python-dotenv",
+    "structlog",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "httpx",
+]
+
+[project.scripts]
+ai-support-agent = "ai_support_agent.server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
