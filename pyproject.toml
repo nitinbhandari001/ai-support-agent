@@ -8,26 +8,30 @@ version = "0.1.0"
 description = "RAG support agent with MCP server and Pinecone knowledge base"
 requires-python = ">=3.10"
 dependencies = [
-    "mcp>=1.26",
-    "anthropic",
-    "pinecone-client",
-    "langchain",
-    "langchain-anthropic",
-    "fastapi",
-    "uvicorn[standard]",
-    "python-dotenv",
-    "structlog",
+    "fastmcp>=3.0.2",
+    "pinecone[asyncio]>=8.1.0",
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.34.0",
+    "httpx>=0.28.0",
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.7.0",
+    "python-dotenv>=1.0.1",
+    "structlog>=24.4.0",
+    "openai>=1.60.0",
+    "slack-sdk>=3.34.0",
+    "scikit-learn>=1.6.0",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "pytest",
-    "pytest-asyncio",
-    "httpx",
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.25.0",
+    "faker>=33.0.0",
+    "httpx>=0.28.0",
 ]
-
-[project.scripts]
-ai-support-agent = "ai_support_agent.server:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"

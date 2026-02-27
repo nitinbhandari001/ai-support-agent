@@ -1,58 +1,75 @@
-# ai-support-agent
+# AI Support Agent — CLAUDE.md
 
-RAG-powered support agent with MCP server. Answers customer questions from a Pinecone knowledge base and escalates to humans via Slack.
+**Status: Implemented**
 
-## Stack
-- Python 3.10+
-- FastMCP (mcp>=1.26)
-- Anthropic Claude
-- Pinecone (vector store)
-- LangChain + langchain-anthropic
-- FastAPI + uvicorn (REST API)
-- Slack SDK (escalation)
+## What This Is
 
-## Architecture
+RAG support agent for FlowSync (fictional SaaS). Pinecone v8 integrated embedding + multi-provider AI + FastMCP 3.0 MCP server + FastAPI HTTP wrapper.
+
+## Package Layout
+
 ```
 src/
-  server.py          # FastMCP server entry point
-  config.py          # Settings from env vars
-  tools/
-    knowledge.py     # MCP tools: search knowledge base
-    customer.py      # MCP tools: look up customer info
-    tickets.py       # MCP tools: create/update tickets
-    escalation.py    # MCP tools: escalate to human agent
+  config.py          get_settings() singleton, Settings frozen dataclass
+  models.py          KBArticle, KBChunk, SearchResult, Ticket, SupportResponse
+  exceptions.py      SupportAgentError hierarchy
+  server.py          FastMCP server (port stdio), 10 MCP tools
+  api/app.py         FastAPI wrapper (port 8002)
   services/
-    pinecone_store.py  # Pinecone upsert/query wrapper
-    embeddings.py      # Text → vector embeddings
-    ai.py              # Anthropic client helpers
-    slack.py           # Slack message sender
+    ai.py            LLMProvider + AIService.from_settings() + call_llm()
+    pinecone_store.py  PineconeStore (v8) + LocalSearchFallback (TF-IDF)
+    retriever.py     chunk_article() + KnowledgeRetriever
+    responder.py     SupportResponder + escalation logic
+    slack.py         SlackNotifier + structlog fallback
+    ticket_store.py  TicketStore (async dict + Lock)
+    __init__.py      ServiceContainer
+  tools/
+    knowledge.py     search_knowledge_base, list_articles
+    customer.py      get_customer_context, search_customers
+    tickets.py       create/update/get/list ticket
+    support.py       answer_question, escalate_to_human
 ```
 
-## Key Files
-- `src/server.py` — FastMCP app + FastAPI app
-- `src/services/pinecone_store.py` — All vector DB operations
-- `scripts/ingest_kb.py` — One-time knowledge base ingestion
-
-## Conventions
-- All MCP tools decorated with `@mcp.tool()`
-- Embedding model: text-embedding-3-small (or claude embeddings)
-- Use structlog for logging
-- Ticket IDs are UUIDs
-
 ## Commands
+
 ```bash
 # Activate venv
 .venv\Scripts\activate
 
-# Ingest knowledge base
-python scripts/ingest_kb.py
+# Install
+pip install -e ".[dev]"
 
-# Run MCP + API server
-python -m ai_support_agent.server
+# Ingest KB
+py scripts/ingest_kb.py --kb-dir knowledge_base
 
-# Run tests
-pytest tests/
+# MCP server
+py -m src.server
+
+# FastAPI server
+py -m uvicorn src.api.app:app --port 8002 --reload
+
+# Demo
+py scripts/demo.py
+
+# Interactive KB search
+py scripts/query_kb.py
+
+# Seed tickets
+py scripts/seed_tickets.py --count 15
+
+# Tests
+py -m pytest tests/ -v
 ```
 
-## Status
-Scaffold only — all methods raise NotImplementedError.
+## Key Decisions
+
+- `LocalSearchFallback.search()` is `async` (matches PineconeStore interface)
+- `ServiceContainer.startup()` catches Pinecone init failures — app runs without Pinecone
+- Escalation: keyword match OR confidence < 0.7 OR top_score < 0.5
+- `structlog` configured without `add_logger_name` processor (incompatible with PrintLogger on Windows)
+- `KnowledgeRetriever.retrieve()` deduplicates by article_id (keeps highest-score chunk)
+- Tests use `app.router.lifespan_context(app)` to trigger FastAPI lifespan
+
+## Test Count
+
+31 tests: retriever (7), responder (6), pinecone_store (6), knowledge (4), api (8)

@@ -1,46 +1,54 @@
-"""Ingest knowledge base documents into Pinecone."""
+"""Ingest knowledge base into Pinecone (or local TF-IDF fallback)."""
 from __future__ import annotations
 import argparse
-from pathlib import Path
-from typing import Any
+import asyncio
+import time
+import pathlib
+from dotenv import load_dotenv
+
+load_dotenv()
 
 
-def load_documents(kb_dir: Path) -> list[dict[str, Any]]:
-    """Load all docs from knowledge_base dir.
+async def run(kb_path: str, dry_run: bool) -> None:
+    from src.config import get_settings, configure_logging
+    from src.services.pinecone_store import build_store, PineconeStore
+    from src.services.retriever import KnowledgeRetriever
 
-    Args:
-        kb_dir: Path to knowledge_base/ folder.
+    settings = get_settings()
+    configure_logging(settings.log_level)
 
-    Returns:
-        List of dicts with id, title, content.
-    """
-    raise NotImplementedError("TODO")
+    # Count articles
+    base = pathlib.Path(kb_path)
+    articles = [f for f in base.rglob("*.md") if f.parent.name != base.name]
+    print(f"Found {len(articles)} articles in {kb_path}")
 
+    if dry_run:
+        for f in sorted(articles):
+            print(f"  [dry-run] {f.relative_to(base)}")
+        return
 
-def chunk_document(doc: dict[str, Any], chunk_size: int = 500) -> list[dict[str, Any]]:
-    """Split doc into overlapping chunks.
+    store = build_store(settings)
+    retriever = KnowledgeRetriever(store, settings.chunk_size, settings.chunk_overlap)
 
-    Args:
-        doc: Document with content field.
-        chunk_size: Target chunk size in characters.
+    if isinstance(store, PineconeStore):
+        await store.ensure_index()
+        backend = "Pinecone"
+    else:
+        backend = "local TF-IDF"
 
-    Returns:
-        List of chunk dicts with id, text, metadata.
-    """
-    raise NotImplementedError("TODO")
-
-
-def ingest(kb_dir: Path) -> None:
-    """Full pipeline: load -> chunk -> embed -> upsert."""
-    raise NotImplementedError("TODO")
+    print(f"Using backend: {backend}")
+    start = time.time()
+    total = await retriever.ingest_knowledge_base(kb_path)
+    elapsed = time.time() - start
+    print(f"Ingested {len(articles)} articles, {total} chunks in {elapsed:.1f}s")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--kb-dir", default="knowledge_base")
+    parser = argparse.ArgumentParser(description="Ingest KB articles into vector store")
+    parser.add_argument("--kb-dir", default="./knowledge_base", help="Path to knowledge_base/")
+    parser.add_argument("--dry-run", action="store_true", help="List files without ingesting")
     args = parser.parse_args()
-    ingest(Path(args.kb_dir))
-    print("Ingestion complete.")
+    asyncio.run(run(args.kb_dir, args.dry_run))
 
 
 if __name__ == "__main__":
